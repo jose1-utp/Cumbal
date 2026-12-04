@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de Máquinas de Turing</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2230;--mute:#667085;--line:#d5d9e0;--cell:#fafbfc;--head:#ffb703;--ok:#1b7f4b;--bad:#b42318;--acc:#245fd1}
+@media(prefers-color-scheme:dark){:root{--bg:#12161d;--card:#1a2029;--ink:#e8ebf0;--mute:#9aa4b2;--line:#303846;--cell:#222a35;--ok:#4cc38a;--bad:#ff7b72;--acc:#7aa7ff;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+h1{font:600 1.4rem Georgia,serif;margin:0 0 4px}
+h2{font:600 1rem Georgia,serif;margin:0 0 10px}
+.sub,.desc,.note{color:var(--mute);font-size:.9rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:.85rem;color:var(--mute);margin-bottom:4px}
+select,input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:1rem ui-monospace,monospace}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:700px){.grid2,.grid3{grid-template-columns:1fr}}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button{padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{color:var(--bad);border-color:var(--bad);padding:4px 8px}
+button:disabled{opacity:.5;cursor:default}
+.speed{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--mute);font-size:.9rem}
+.status{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.badge{padding:2px 10px;border-radius:99px;border:1px solid currentColor;font-weight:600}
+.RUNNING{color:var(--acc)}.ACCEPTED{color:var(--ok)}.REJECTED,.TIMEOUT{color:var(--bad)}
+.tapewrap{overflow-x:auto;padding:6px 0}
+.tape{display:flex;gap:2px;width:max-content;margin:0 auto}
+.cell{width:38px;text-align:center;border:1px solid var(--line);background:var(--cell);padding:6px 0 2px;border-radius:4px;font:1.15rem ui-monospace,monospace}
+.cell small{display:block;font-size:.62rem;color:var(--mute)}
+.cell.head{background:var(--head);border-color:#b57f00;color:#1c2230;font-weight:700}
+.tname{font-size:.85rem;color:var(--mute);margin:8px 0 2px}
+#log{max-height:300px;overflow:auto;margin:0;padding:0;list-style:none;font:.82rem ui-monospace,monospace}
+#log li{padding:3px 0;border-bottom:1px solid var(--line)}
+#log li:last-child{font-weight:700}
+.twrap{overflow-x:auto;margin-top:8px}
+table{width:100%;min-width:720px;border-collapse:collapse;font-size:.85rem}
+th,td{border:1px solid var(--line);padding:5px;text-align:left}
+th{background:var(--bg);color:var(--mute);font-size:.8rem}
+td input{padding:5px;font-size:.85rem;min-width:70px}
+.bottom{display:grid;grid-template-columns:1fr 2fr;gap:14px}
+@media(max-width:850px){.bottom{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Simulador de máquinas de Turing</h1>
+<p class="sub">Elige un ejemplo, edita estados y transiciones, y ejecuta paso a paso o automático.</p>
+
+<section class="panel">
+  <div class="grid2">
+    <div><label for="ex">Ejemplo</label><select id="ex"></select></div>
+    <div id="inputs"></div>
+  </div>
+  <p class="desc" id="desc"></p>
+  <div class="btns">
+    <button class="main" id="bRun">Iniciar</button>
+    <button id="bPause" disabled>Pausa</button>
+    <button id="bStep">Paso</button>
+    <button id="bReset">Reiniciar</button>
+    <span class="speed"><label for="spd" style="margin:0">Velocidad</label><input type="range" id="spd" min="1" max="10" value="6"></span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="status">
+    <span>Estado: <b id="st"></b></span>
+    <span>Pasos: <b id="sc">0</b></span>
+    <span class="badge RUNNING" id="bd">RUNNING</span>
+  </div>
+  <div id="tapes"></div>
+</section>
+
+<div class="bottom">
+  <section class="panel">
+    <h2>Historial</h2>
+    <ol id="log"></ol>
+  </section>
+
+  <section class="panel">
+    <h2>Editor de estados y transiciones</h2>
+    <p class="note">Separa con comas. Movimientos: R, L, S.</p>
+
+    <div class="grid2">
+      <div><label for="edInit">Estado inicial</label><input id="edInit"></div>
+      <div><label for="edBlank">Símbolo blanco</label><input id="edBlank" maxlength="1"></div>
+      <div><label for="edAcc">Estados de aceptación</label><input id="edAcc"></div>
+      <div><label for="edRej">Estados de rechazo</label><input id="edRej"></div>
+    </div>
+
+    <div class="btns"><b>Reglas δ</b><button id="bAdd" style="margin-left:auto">+ Añadir</button></div>
+    <div class="twrap">
+      <table>
+        <thead><tr id="thRow"></tr></thead>
+        <tbody id="rulesBody"></tbody>
+      </table>
+    </div>
+
+    <div class="btns">
+      <button class="main" id="bApply">Aplicar configuración</button>
+      <button id="bRestore">Restaurar ejemplo</button>
+    </div>
+  </section>
+</div>
+</main>
+
+<script>
+/* ---------- MOTOR ---------- */
+class TuringMachine{
+  constructor(config, maxSteps = 2000) {
+    this.numTapes = config.numTapes || 1;
+    this.blank = config.blankSymbol || "_";
+    this.initialState = config.initialState;
+    this.acceptStates = new Set(config.acceptStates || []);
+    this.rejectStates = new Set(config.rejectStates || []);
+    this.transitions = config.transitions || [];
+    this.maxSteps = maxSteps;
+    this.reset([]);
+  }
+  reset(inputs=[]){
+    this.currentState=this.initialState;this.stepCount=0;
+    this.status="RUNNING";this.history=[];
+    this.tapes=[];this.heads=[];
+    for(let i=0;i<this.numTapes;i++){
+      const m=new Map(),s=inputs[i]||"";
+      for(let p=0;p<s.length;p++)m.set(p,s[p]);
+      this.tapes.push(m);this.heads.push(0);
+    }
+    this._check();this._snap("Estado inicial");
+  }
+  read(){return this.tapes.map((t,i)=>t.has(this.heads[i])?t.get(this.heads[i]):this.blank);}
+  step(){
+    if(this.status!=="RUNNING")return this.getSnapshot();
+    if(this.stepCount>=this.maxSteps){this.status="TIMEOUT";return this._snap("Límite de pasos alcanzado");}
+    const cur=this.read();
+    const r=this.transitions.find(t=>t.from===this.currentState&&t.read.length===this.numTapes&&t.read.every((s,i)=>s===cur[i]));
+    if(!r){this.status=this.acceptStates.has(this.currentState)?"ACCEPTED":"REJECTED";return this._snap("Sin transición (Halt)");}
+    for(let i=0;i<this.numTapes;i++){
+      const h=this.heads[i],w=r.write[i],d=r.move[i];
+      if(w===this.blank)this.tapes[i].delete(h);else this.tapes[i].set(h,w);
+      if(d==="R")this.heads[i]++;else if(d==="L")this.heads[i]--;
+    }
+    this.currentState=r.to;this.stepCount++;this._check();
+    return this._snap(`δ(${r.from},[${cur}]) → (${r.to},[${r.write}],[${r.move}])`);
+  }
+  _check(){
+    if(this.acceptStates.has(this.currentState))this.status="ACCEPTED";
+    else if(this.rejectStates.has(this.currentState))this.status="REJECTED";
+  }
+  getVisibleTapes(pad=5){
+    return this.tapes.map((t,i)=>{
+      const h=this.heads[i],k=[...t.keys()];
+      const lo=Math.min(h-pad,...(k.length?k:[0]));
+      const hi=Math.max(h+pad,...(k.length?k:[0]));
+      const cells=[];
+      for(let p=lo;p<=hi;p++)cells.push({index:p,symbol:t.has(p)?t.get(p):this.blank,isHead:p===h});
+      return cells;
+    });
+  }
+  _snap(description){
+    const s={step:this.stepCount,state:this.currentState,status:this.status,
+      heads:[...this.heads],visibleTapes:this.getVisibleTapes(),description};
+    this.history.push(s);return s;
+  }
+  getSnapshot(){return this.history.at(-1);}
+}
+
+/* ---------- EJEMPLOS ---------- */
+const T = (from,read,to,write,move) => ({from,read,to,write,move});
+const EXS=[
+  {name: "Paridad de 1s (monocinta, Miguel Ángel)", desc: "L = { w ∈ {0,1}* | w tiene una cantidad par de 1s }. Prueba: 1001, 111, vacío.",
+   sample:["1001"], 
+   numTapes:1,
+   blankSymbol:"_",
+   initialState:"q_par",
+   acceptStates:["q_aceptar"],
+   rejectStates:["q_rechazar"],
+   transitions: [
+    T("q_par", ["0"], "q_par", ["0"], ["R"]),
+    T("q_par", ["1"], "q_impar", ["1"], ["R"]),
+    T("q_par", ["_"], "q_aceptar", ["_"], ["S"]),
+    T("q_impar", ["0"], "q_impar", ["0"], ["R"]),
+    T("q_impar", ["1"], "q_par", ["1"], ["R"]),
+    T("q_impar", ["_"], "q_rechazar", ["_"], ["S"]),
+    ]
+  },
+
+  {name: "Palíndromos {a,b} (Sebastián)", desc: "L = { w ∈ {0,1}* | w tiene una cantidad par de 1s }. Prueba: 1001, 111, vacío.",
+   sample: ["abba"], 
+   numTapes: 1, 
+   blankSymbol: "_", 
+   initialState:"q0",
+   acceptStates: ["q_aceptar"], 
+   rejectStates: ["q_rechazar"],
+   transitions: [
+    T("q0", ["a"], "qA", ["_"], ["R"]),
+    T("q0", ["b"], "qB", ["_"], ["R"]),
+    T("q0", ["_"], "q_aceptar", ["_"], ["S"]),
+    T("qA", ["a"], "qA", ["a"], ["R"]),
+    T("qA", ["b"], "qA", ["b"], ["R"]),
+    T("qA", ["_"], "qA2", ["_"], ["L"]),
+    T("qA2", ["a"], "qV", ["_"], ["L"]),
+    T("qA2", ["b"], "q_rechazar", ["b"], ["S"]),
+    T("qA2", ["_"], "q_aceptar", ["_"], ["S"]),
+    T("qB", ["a"], "qB", ["a"], ["R"]),
+    T("qB", ["b"], "qB", ["b"], ["R"]),
+    T("qB", ["_"], "qB2", ["_"], ["L"]),
+    T("qB2", ["b"], "qV", ["_"], ["L"]),
+    T("qB2", ["a"], "q_rechazar", ["a"], ["S"]),
+    T("qB2", ["_"], "q_aceptar", ["_"], ["S"]),
+    T("qV", ["a"], "qV", ["a"], ["L"]),
+    T("qV", ["b"], "qV", ["b"], ["L"]),
+    T("qV", ["_"], "q0", ["_"], ["R"]),
+    ]
+  },
+  {name: "Copiar cinta 1 → 2", desc: "Ejemplo multicinta: copia la cinta 1 en la cinta 2.",
+   sample: ["10110",""], 
+   numTapes: 2, 
+   blankSymbol:"_", 
+   initialState: "q0",
+   acceptStates: ["q_fin"], 
+   rejectStates:[],
+   transitions: [
+     T("q0", ["0","_"], "q0",["0","0"], ["R","R"]),
+     T("q0",["1","_"], "q0",["1","1"], ["R","R"]),
+     T("q0",["_","_"], "q_fin",["_","_"], ["S","S"])]}
+];
+
+/* ---------- ESTADO GLOBAL ---------- */
+const $=id=>document.getElementById(id);
+const clone=o=>JSON.parse(JSON.stringify(o));
+let tm=null,timer=null,shown=0,cfg=null;
+
+/* ---------- SELECTOR + ENTRADAS ---------- */
+EXS.forEach((e,i)=>{const o=document.createElement("option");o.value=i;o.textContent=e.name;$("ex").appendChild(o);});
+
+function buildInputs(){
+  cfg=clone(EXS[$("ex").value]);
+  $("desc").textContent=cfg.desc;
+  $("inputs").innerHTML="";
+  for(let i=0;i<cfg.numTapes;i++){
+    const d=document.createElement("div");
+    d.innerHTML=`<label for="in${i}">Entrada${cfg.numTapes>1?" cinta "+(i+1):""}</label>
+      <input id="in${i}" autocomplete="off" value="${cfg.sample[i]||""}">`;
+    $("inputs").appendChild(d);
+  }
+  buildEditor();load();
+}
+
+/* ---------- EDITOR ---------- */
+function buildEditor(){
+  $("edInit").value=cfg.initialState;
+  $("edBlank").value=cfg.blankSymbol;
+  $("edAcc").value=cfg.acceptStates.join(", ");
+  $("edRej").value=cfg.rejectStates.join(", ");
+  renderRules();
+}
+
+function renderRules(){
+  const n=cfg.numTapes;
+  // Encabezado dinámico según cintas
+  $("thRow").innerHTML=[
+    "<th>Origen</th>",
+    ...Array.from({length:n},(_,i)=>`<th>Leer${n>1?" c"+(i+1):""}</th>`),
+    "<th>Destino</th>",
+    ...Array.from({length:n},(_,i)=>`<th>Escribir${n>1?" c"+(i+1):""}</th>`),
+    ...Array.from({length:n},(_,i)=>`<th>Mover${n>1?" c"+(i+1):""}</th>`),
+    "<th></th>"
+  ].join("");
+
+  $("rulesBody").innerHTML=cfg.transitions.map((r,i)=>{
+    const col=v=>`<td><input data-i="${i}" data-f="${v}" value=""></td>`;
+    return `<tr>
+      <td><input data-i="${i}" data-f="from" value="${r.from}"></td>
+      ${r.read.map((s,j)=>`<td><input data-i="${i}" data-f="read" data-j="${j}" value="${s}"></td>`).join("")}
+      <td><input data-i="${i}" data-f="to" value="${r.to}"></td>
+      ${r.write.map((s,j)=>`<td><input data-i="${i}" data-f="write" data-j="${j}" value="${s}"></td>`).join("")}
+      ${r.move.map((s,j)=>`<td><input data-i="${i}" data-f="move" data-j="${j}" value="${s}" maxlength="1"></td>`).join("")}
+      <td><button class="danger" data-del="${i}">✕</button></td>
+    </tr>`;
+  }).join("");
+}
+
+function addRule(){
+  cfg.transitions.push({
+    from:cfg.initialState,
+    read:Array(cfg.numTapes).fill(cfg.blankSymbol),
+    to:cfg.initialState,
+    write:Array(cfg.numTapes).fill(cfg.blankSymbol),
+    move:Array(cfg.numTapes).fill("R")
+  });
+  renderRules();
+}
+
+function applyRules(){
+  try{
+    const init=$("edInit").value.trim();
+    const blank=$("edBlank").value.trim();
+    const acc=$("edAcc").value.split(",").map(s=>s.trim()).filter(Boolean);
+    const rej=$("edRej").value.split(",").map(s=>s.trim()).filter(Boolean);
+    const n=cfg.numTapes;
+
+    if(!init)throw Error("Falta estado inicial.");
+    if(blank.length!==1)throw Error("El símbolo blanco debe ser 1 carácter.");
+    if(acc.some(s=>rej.includes(s)))throw Error("Un estado no puede ser de aceptación y rechazo a la vez.");
+
+    // Leer tabla
+    const rules=[];
+    const rows=$("rulesBody").querySelectorAll("tr");
+    rows.forEach((tr,i)=>{
+      const get=(f,j)=>tr.querySelector(`input[data-f="${f}"]${j!==undefined?`[data-j="${j}"]`:""}`).value.trim();
+      const r={
+        from:get("from"),
+        read:Array.from({length:n},(_,j)=>get("read",j)||blank),
+        to:get("to"),
+        write:Array.from({length:n},(_,j)=>get("write",j)||blank),
+        move:Array.from({length:n},(_,j)=>(get("move",j)||"S").toUpperCase())
+      };
+      if(!r.from||!r.to)throw Error(`Transición ${i+1}: falta estado.`);
+      if(r.read.some(s=>s.length!==1)||r.write.some(s=>s.length!==1))
+        throw Error(`Transición ${i+1}: los símbolos deben ser de 1 carácter.`);
+      if(r.move.some(m=>!["L","R","S"].includes(m)))
+        throw Error(`Transición ${i+1}: movimiento inválido (L/R/S).`);
+      rules.push(r);
+    });
+
+    // Duplicados
+    const keys=new Set();
+    rules.forEach((r,i)=>{
+      const k=JSON.stringify([r.from,r.read]);
+      if(keys.has(k))throw Error(`Transición ${i+1}: duplicada (mismo estado y lectura).`);
+      keys.add(k);
+    });
+
+    cfg.initialState=init;cfg.blankSymbol=blank;
+    cfg.acceptStates=acc;cfg.rejectStates=rej;cfg.transitions=rules;
+
+    $("desc").textContent="Configuración personalizada.";
+    load();
+    alert("Configuración aplicada correctamente.");
+  }catch(e){alert("Error: "+e.message);}
+}
+
+function restoreRules(){
+  cfg=clone(EXS[$("ex").value]);
+  buildEditor();
+  $("desc").textContent=cfg.desc;
+  load();
+  alert("Se restauró el ejemplo original.");
+}
+
+/* ---------- SIMULACIÓN ---------- */
+function load(){
+  stop();
+  tm=new TuringMachine(cfg);
+  tm.reset(Array.from({length:cfg.numTapes},(_,i)=>($("in"+i)?.value||"").trim().replace(/_/g,"")));
+  shown=0;$("log").innerHTML="";
+  render();
+}
+
+function render(){
+  const s=tm.getSnapshot();
+  $("st").textContent=s.state;$("sc").textContent=s.step;
+  $("bd").textContent=s.status;$("bd").className="badge "+s.status;
+
+  $("tapes").innerHTML=s.visibleTapes.map((cells,i)=>
+    `<div class="tname">Cinta ${i+1}</div><div class="tapewrap"><div class="tape">`+
+    cells.map(c=>`<div class="cell${c.isHead?" head":""}">${c.symbol}<small>${c.index}</small></div>`).join("")+
+    `</div></div>`).join("");
+
+  while(shown<tm.history.length){
+    const h=tm.history[shown++],li=document.createElement("li");
+    li.textContent=`${h.step}. ${h.description}`;$("log").appendChild(li);
+  }
+  $("log").scrollTop=$("log").scrollHeight;
+
+  const done=s.status!=="RUNNING";
+  $("bStep").disabled=done;$("bRun").disabled=done||!!timer;
+  if(done)stop();
+}
+
+function stop(){
+  if(timer)clearInterval(timer);timer=null;
+  $("bPause").disabled=true;
+  if(tm)$("bRun").disabled=tm.status!=="RUNNING";
+}
+
+function start(){
+  if(timer||tm.status!=="RUNNING")return;
+  $("bRun").disabled=true;$("bPause").disabled=false;
+  timer=setInterval(()=>{tm.step();render();},1100-$("spd").value*100);
+}
+
+/* ---------- EVENTOS ---------- */
+$("ex").onchange=buildInputs;
+$("bRun").onclick=start;
+$("bPause").onclick=stop;
+$("bStep").onclick=()=>{stop();tm.step();render();};
+$("bReset").onclick=load;
+$("spd").oninput=()=>{if(timer){clearInterval(timer);timer=null;start();}};
+$("bAdd").onclick=addRule;
+$("bApply").onclick=applyRules;
+$("bRestore").onclick=restoreRules;
+$("inputs").addEventListener("change",load);
+$("rulesBody").addEventListener("click",e=>{
+  const idx=e.target.dataset.del;
+  if(idx!==undefined){cfg.transitions.splice(+idx,1);renderRules();}
+});
+
+buildInputs();
+</script>
+</body>
+</html>
